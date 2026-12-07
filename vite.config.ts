@@ -22,6 +22,8 @@ export default defineConfig(({ mode }) => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'dictionaries/en.aff',
+          'dictionaries/en.dic',
         ],
         manifest: {
           id: './',
@@ -56,7 +58,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wasm}'], // Added .wasm if transformers.js uses it
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wasm,aff,dic}'], // Cache Hunspell dictionary files offline
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

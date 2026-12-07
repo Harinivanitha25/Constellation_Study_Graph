@@ -23,7 +23,11 @@ import {
   Check,
   Loader2,
 } from 'lucide-react';
-import { getAutoCorrection } from '../../services/autoCorrectService';
+import {
+  getAutoCorrection,
+  initSpellChecker,
+  dismissWordForSession,
+} from '../../services/autoCorrectService';
 import { topicRepository } from '../../data/repository';
 import { db } from '../../data/db';
 
@@ -372,9 +376,11 @@ export const NotepadEditor: React.FC<NotepadEditorProps> = ({
     };
   }, [topicId]);
 
-  // Clickable correction badge for recognized misspelled words
+  // Clickable correction badge for recognized misspelled words (Hunspell-backed)
   useEffect(() => {
     if (!editor) return;
+
+    let isMounted = true;
 
     const checkSpellingAtCursor = () => {
       if (autoCorrectTimeoutRef.current) {
@@ -383,7 +389,7 @@ export const NotepadEditor: React.FC<NotepadEditorProps> = ({
 
       // 400ms typing pause
       autoCorrectTimeoutRef.current = setTimeout(() => {
-        if (!editor || editor.isDestroyed) return;
+        if (!editor || editor.isDestroyed || !isMounted) return;
 
         const { state, view } = editor;
         const { selection } = state;
@@ -398,7 +404,7 @@ export const NotepadEditor: React.FC<NotepadEditorProps> = ({
 
         const blockStart = resolved.start();
         const text = parent.textContent;
-        const wordRegex = /\b[a-zA-Z0-9'-]+\b/g;
+        const wordRegex = /\b[a-zA-Z0-9'\u2019-]+\b/g;
         let match: RegExpExecArray | null;
         let foundBadge: {
           from: number;
@@ -439,10 +445,18 @@ export const NotepadEditor: React.FC<NotepadEditorProps> = ({
       }, 400);
     };
 
+    // Load Hunspell English dictionary lazily once per session
+    initSpellChecker().then((spell) => {
+      if (spell && isMounted) {
+        checkSpellingAtCursor();
+      }
+    });
+
     editor.on('update', checkSpellingAtCursor);
     editor.on('selectionUpdate', checkSpellingAtCursor);
 
     return () => {
+      isMounted = false;
       editor.off('update', checkSpellingAtCursor);
       editor.off('selectionUpdate', checkSpellingAtCursor);
       if (autoCorrectTimeoutRef.current) {
@@ -746,6 +760,7 @@ export const NotepadEditor: React.FC<NotepadEditorProps> = ({
               left: `${activeBadge.left}px`,
             }}
             className="absolute z-40 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/95 border border-sky-400/80 shadow-[0_6px_20px_rgba(56,189,248,0.35)] backdrop-blur-md text-xs text-white animate-in fade-in zoom-in-95 duration-150 select-none cursor-pointer hover:bg-slate-800 hover:border-sky-300 transition group pointer-events-auto"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => applyBadge(activeBadge)}
           >
             <span className="font-semibold text-white tracking-tight">{activeBadge.suggestion}</span>
@@ -756,10 +771,11 @@ export const NotepadEditor: React.FC<NotepadEditorProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                dismissWordForSession(activeBadge.original);
                 setActiveBadge(null);
               }}
               className="ml-0.5 p-0.5 rounded text-slate-400 hover:text-white transition text-xs leading-none"
-              title="Dismiss"
+              title="Skip for this session"
             >
               ×
             </button>
